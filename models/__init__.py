@@ -5,8 +5,8 @@ from models.top_view_estimator import TopViewBabyPoseEstimator
 from models.side_view_estimator import SideViewBabyPoseEstimator
 
 __all__ = [
-    'BabyPoseEstimator',
-    'TopViewBabyPoseEstimator',
-    'SideViewBabyPoseEstimator',
-    'TF_AVAILABLE'
+    "BabyPoseEstimator",
+    "TopViewBabyPoseEstimator",
+    "SideViewBabyPoseEstimator",
+    "TF_AVAILABLE",
 ]

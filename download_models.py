@@ -20,14 +20,14 @@ MODELS = {
         "url": "https://tfhub.dev/google/lite-model/movenet/singlepose/lightning/tflite/int8/4?lite-format=tflite",
         "filename": "movenet_lightning.tflite",
         "size": "4.2 MB",
-        "description": "Pose estimation for sleeping position detection"
+        "description": "Pose estimation for sleeping position detection",
     },
     "movenet_thunder": {
         "url": "https://tfhub.dev/google/lite-model/movenet/singlepose/thunder/tflite/int8/4?lite-format=tflite",
         "filename": "movenet_thunder.tflite",
         "size": "12 MB",
-        "description": "Higher accuracy pose estimation (slower, optional)"
-    }
+        "description": "Higher accuracy pose estimation (slower, optional)",
+    },
 }
 
 
@@ -52,13 +52,14 @@ def download_file(url, destination, description):
 
 
 def main():
-    print("="*60)
+    print("=" * 60)
     print("Baby Monitor ML Models Downloader")
-    print("="*60)
+    print("=" * 60)
 
     # Check if TensorFlow is available
     try:
         import tensorflow as tf
+
         print(f"✓ TensorFlow {tf.__version__} is installed")
     except ImportError:
         print("⚠ TensorFlow not found. Install with:")
@@ -100,8 +101,14 @@ def main():
 
         # Check if already exists
         if destination.exists():
-            overwrite = input(f"\n{model_info['filename']} already exists. Overwrite? (y/n) [n]: ").strip().lower()
-            if overwrite != 'y':
+            overwrite = (
+                input(
+                    f"\n{model_info['filename']} already exists. Overwrite? (y/n) [n]: "
+                )
+                .strip()
+                .lower()
+            )
+            if overwrite != "y":
                 print("Skipping...")
                 success_count += 1
                 continue
@@ -112,9 +119,9 @@ def main():
             print(f"✓ Saved to: {destination}")
 
     # Summary
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print(f"Downloaded {success_count}/{len(models_to_download)} models successfully")
-    print("="*60)
+    print("=" * 60)
 
     if success_count > 0:
         print("\nNext steps:")
@@ -136,5 +143,5 @@ def main():
             print(f"  {MODELS[model_key]['url']}")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

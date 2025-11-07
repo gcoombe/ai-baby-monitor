@@ -3,6 +3,7 @@ Baby pose estimation using MoveNet.
 
 Detects baby's body keypoints to determine sleeping position and detect unsafe positions.
 """
+
 import numpy as np
 import cv2
 import logging
@@ -13,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 try:
     import tensorflow as tf
+
     TF_AVAILABLE = True
 except ImportError:
     logger.warning("TensorFlow not available. Pose estimation will be disabled.")
@@ -24,10 +26,23 @@ class BabyPoseEstimator(ABC):
 
     # 17 keypoints detected by MoveNet
     KEYPOINT_NAMES = [
-        'nose', 'left_eye', 'right_eye', 'left_ear', 'right_ear',
-        'left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow',
-        'left_wrist', 'right_wrist', 'left_hip', 'right_hip',
-        'left_knee', 'right_knee', 'left_ankle', 'right_ankle'
+        "nose",
+        "left_eye",
+        "right_eye",
+        "left_ear",
+        "right_ear",
+        "left_shoulder",
+        "right_shoulder",
+        "left_elbow",
+        "right_elbow",
+        "left_wrist",
+        "right_wrist",
+        "left_hip",
+        "right_hip",
+        "left_knee",
+        "right_knee",
+        "left_ankle",
+        "right_ankle",
     ]
 
     # Keypoint indices for easier access
@@ -49,7 +64,7 @@ class BabyPoseEstimator(ABC):
     LEFT_ANKLE = 15
     RIGHT_ANKLE = 16
 
-    def __init__(self, model_path='tf_models/movenet_lightning.tflite'):
+    def __init__(self, model_path="tf_models/movenet_lightning.tflite"):
         """
         Initialize pose estimator.
 
@@ -66,8 +81,10 @@ class BabyPoseEstimator(ABC):
             self.input_details = self.interpreter.get_input_details()
             self.output_details = self.interpreter.get_output_details()
 
-            self.input_size = self.input_details[0]['shape'][1:3]  # [192, 192]
-            logger.info(f"Pose estimator initialized with input size: {self.input_size}")
+            self.input_size = self.input_details[0]["shape"][1:3]  # [192, 192]
+            logger.info(
+                f"Pose estimator initialized with input size: {self.input_size}"
+            )
 
         except Exception as e:
             logger.error(f"Failed to load pose estimation model: {e}")
@@ -88,7 +105,7 @@ class BabyPoseEstimator(ABC):
         img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
 
         # Normalize based on model's expected input type
-        if self.input_details[0]['dtype'] == np.uint8:
+        if self.input_details[0]["dtype"] == np.uint8:
             input_data = np.expand_dims(img, axis=0).astype(np.uint8)
         else:
             input_data = np.expand_dims(img, axis=0).astype(np.float32) / 255.0
@@ -108,12 +125,14 @@ class BabyPoseEstimator(ABC):
         try:
             input_data = self.preprocess(frame)
 
-            self.interpreter.set_tensor(self.input_details[0]['index'], input_data)
+            self.interpreter.set_tensor(self.input_details[0]["index"], input_data)
             self.interpreter.invoke()
 
             keypoints_with_scores = self.interpreter.get_tensor(
-                self.output_details[0]['index']
-            )[0, 0]  # Shape: (17, 3) - [y, x, confidence]
+                self.output_details[0]["index"]
+            )[
+                0, 0
+            ]  # Shape: (17, 3) - [y, x, confidence]
 
             return keypoints_with_scores
 
@@ -125,7 +144,7 @@ class BabyPoseEstimator(ABC):
     def detect_sleeping_position(self, keypoints, confidence_threshold=0.3):
         """
         Determine baby's sleeping position from keypoints.
-        
+
         This method should be implemented by subclasses based on camera configuration.
 
         Args:
@@ -149,7 +168,7 @@ class BabyPoseEstimator(ABC):
         Returns:
             bool: True if position is unsafe
         """
-        return position == 'stomach'
+        return position == "stomach"
 
     def draw_keypoints(self, frame, keypoints, confidence_threshold=0.3):
         """
@@ -218,11 +237,19 @@ class BabyPoseEstimator(ABC):
 
                 cv2.circle(annotated, (x_coord, y_coord), 5, color, -1)
                 cv2.circle(annotated, (x_coord, y_coord), 7, (255, 255, 255), 2)
-                
+
                 # Add keypoint label
                 label = self.KEYPOINT_NAMES[i]
-                cv2.putText(annotated, label, (x_coord + 10, y_coord - 10),
-                           cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
+                cv2.putText(
+                    annotated,
+                    label,
+                    (x_coord + 10, y_coord - 10),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.4,
+                    (255, 255, 255),
+                    1,
+                    cv2.LINE_AA,
+                )
 
         return annotated
 

@@ -1,6 +1,7 @@
 """
 Database manager for tracking baby monitor events and sleep patterns.
 """
+
 from datetime import datetime
 from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime, Boolean
 from sqlalchemy.ext.declarative import declarative_base
@@ -12,7 +13,8 @@ Base = declarative_base()
 
 class SleepSession(Base):
     """Tracks sleep sessions"""
-    __tablename__ = 'sleep_sessions'
+
+    __tablename__ = "sleep_sessions"
 
     id = Column(Integer, primary_key=True)
     start_time = Column(DateTime, nullable=False)
@@ -24,11 +26,14 @@ class SleepSession(Base):
 
 class Event(Base):
     """Tracks all baby monitor events"""
-    __tablename__ = 'events'
+
+    __tablename__ = "events"
 
     id = Column(Integer, primary_key=True)
     timestamp = Column(DateTime, nullable=False, default=datetime.now)
-    event_type = Column(String(50), nullable=False)  # motion, cry, awake, asleep, stirring
+    event_type = Column(
+        String(50), nullable=False
+    )  # motion, cry, awake, asleep, stirring
     confidence = Column(Float, nullable=True)
     details = Column(String(500), nullable=True)
     notification_sent = Column(Boolean, default=False)
@@ -49,7 +54,7 @@ class DatabaseManager:
         if db_dir and not os.path.exists(db_dir):
             os.makedirs(db_dir)
 
-        self.engine = create_engine(f'sqlite:///{db_path}')
+        self.engine = create_engine(f"sqlite:///{db_path}")
         Base.metadata.create_all(self.engine)
         Session = sessionmaker(bind=self.engine)
         self.session = Session()
@@ -72,8 +77,9 @@ class DatabaseManager:
             return None
 
         self.current_sleep_session.end_time = datetime.now()
-        duration = (self.current_sleep_session.end_time -
-                   self.current_sleep_session.start_time).total_seconds() / 60
+        duration = (
+            self.current_sleep_session.end_time - self.current_sleep_session.start_time
+        ).total_seconds() / 60
         self.current_sleep_session.duration_minutes = duration
 
         # Calculate quality score (100 - penalty for stirring)
@@ -91,7 +97,9 @@ class DatabaseManager:
             self.current_sleep_session.stir_count += 1
             self.session.commit()
 
-    def log_event(self, event_type, confidence=None, details=None, notification_sent=False):
+    def log_event(
+        self, event_type, confidence=None, details=None, notification_sent=False
+    ):
         """
         Log a baby monitor event.
 
@@ -106,7 +114,7 @@ class DatabaseManager:
             event_type=event_type,
             confidence=confidence,
             details=details,
-            notification_sent=notification_sent
+            notification_sent=notification_sent,
         )
         self.session.add(event)
         self.session.commit()
@@ -114,15 +122,21 @@ class DatabaseManager:
 
     def get_recent_events(self, limit=50):
         """Get recent events"""
-        return self.session.query(Event).order_by(
-            Event.timestamp.desc()
-        ).limit(limit).all()
+        return (
+            self.session.query(Event)
+            .order_by(Event.timestamp.desc())
+            .limit(limit)
+            .all()
+        )
 
     def get_recent_sleep_sessions(self, limit=10):
         """Get recent sleep sessions"""
-        return self.session.query(SleepSession).order_by(
-            SleepSession.start_time.desc()
-        ).limit(limit).all()
+        return (
+            self.session.query(SleepSession)
+            .order_by(SleepSession.start_time.desc())
+            .limit(limit)
+            .all()
+        )
 
     def get_current_sleep_session(self):
         """Get the current active sleep session"""
@@ -131,26 +145,31 @@ class DatabaseManager:
     def get_sleep_statistics(self, days=7):
         """Get sleep statistics for the past N days"""
         from datetime import timedelta
+
         cutoff = datetime.now() - timedelta(days=days)
 
-        sessions = self.session.query(SleepSession).filter(
-            SleepSession.start_time >= cutoff,
-            SleepSession.end_time.isnot(None)
-        ).all()
+        sessions = (
+            self.session.query(SleepSession)
+            .filter(
+                SleepSession.start_time >= cutoff, SleepSession.end_time.isnot(None)
+            )
+            .all()
+        )
 
         if not sessions:
             return {
-                'total_sessions': 0,
-                'average_duration': 0,
-                'average_quality': 0,
-                'total_sleep_time': 0
+                "total_sessions": 0,
+                "average_duration": 0,
+                "average_quality": 0,
+                "total_sleep_time": 0,
             }
 
         return {
-            'total_sessions': len(sessions),
-            'average_duration': sum(s.duration_minutes for s in sessions) / len(sessions),
-            'average_quality': sum(s.quality_score for s in sessions) / len(sessions),
-            'total_sleep_time': sum(s.duration_minutes for s in sessions)
+            "total_sessions": len(sessions),
+            "average_duration": sum(s.duration_minutes for s in sessions)
+            / len(sessions),
+            "average_quality": sum(s.quality_score for s in sessions) / len(sessions),
+            "total_sleep_time": sum(s.duration_minutes for s in sessions),
         }
 
     def close(self):

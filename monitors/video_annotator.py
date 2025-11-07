@@ -4,6 +4,7 @@ Video annotation module for adding visual overlays to video frames.
 This module provides a centralized VideoAnnotator class used by both the
 video recorder and test video script to ensure consistent annotations.
 """
+
 import cv2
 import logging
 from datetime import timedelta
@@ -18,9 +19,18 @@ class VideoAnnotator:
         """Initialize video annotator."""
         pass
 
-    def annotate_frame(self, frame, motion_level=0, contours=None, is_baby_awake=False,
-                      keypoints=None, position=None, position_confidence=0, 
-                      pose_estimator=None, frame_time=None):
+    def annotate_frame(
+        self,
+        frame,
+        motion_level=0,
+        contours=None,
+        is_baby_awake=False,
+        keypoints=None,
+        position=None,
+        position_confidence=0,
+        pose_estimator=None,
+        frame_time=None,
+    ):
         """
         Add annotations to a video frame.
 
@@ -56,35 +66,74 @@ class VideoAnnotator:
 
         # Frame time (if provided)
         if frame_time is not None:
-            time_str = str(frame_time) if isinstance(frame_time, (timedelta, str)) else frame_time
-            cv2.putText(annotated, f"Time: {time_str}", (10, y_offset),
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+            time_str = (
+                str(frame_time)
+                if isinstance(frame_time, (timedelta, str))
+                else frame_time
+            )
+            cv2.putText(
+                annotated,
+                f"Time: {time_str}",
+                (10, y_offset),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7,
+                (255, 255, 255),
+                2,
+            )
             y_offset += 30
 
         # Sleep/wake state
         state_text = "AWAKE" if is_baby_awake else "ASLEEP"
         state_color = (0, 0, 255) if is_baby_awake else (0, 255, 0)
-        cv2.putText(annotated, f"State: {state_text}", (10, y_offset),
-                   cv2.FONT_HERSHEY_SIMPLEX, 0.7, state_color, 2)
+        cv2.putText(
+            annotated,
+            f"State: {state_text}",
+            (10, y_offset),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            state_color,
+            2,
+        )
 
         # Motion level
         if motion_level > 0:
             y_offset += 30
-            cv2.putText(annotated, f"Motion: {motion_level:.0f}", (10, y_offset),
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 0), 2)
+            cv2.putText(
+                annotated,
+                f"Motion: {motion_level:.0f}",
+                (10, y_offset),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7,
+                (255, 255, 0),
+                2,
+            )
 
         # Position information
-        if position and position != 'unknown':
+        if position and position != "unknown":
             y_offset += 30
-            cv2.putText(annotated, f"Position: {position} ({position_confidence:.2%})",
-                       (10, y_offset), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+            cv2.putText(
+                annotated,
+                f"Position: {position} ({position_confidence:.2%})",
+                (10, y_offset),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7,
+                (255, 255, 255),
+                2,
+            )
 
             # Unsafe position warning
-            if pose_estimator and hasattr(pose_estimator, 'is_unsafe_position'):
+            if pose_estimator and hasattr(pose_estimator, "is_unsafe_position"):
                 if pose_estimator.is_unsafe_position(position):
                     y_offset += 30
-                    cv2.putText(annotated, "UNSAFE POSITION!", (10, y_offset),
-                               cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+                    cv2.putText(
+                        annotated,
+                        "UNSAFE POSITION!",
+                        (10, y_offset),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.7,
+                        (0, 0, 255),
+                        2,
+                    )
 
         return annotated
 
@@ -114,8 +163,7 @@ class VideoAnnotator:
             0.6,
             (255, 255, 255),
             1,
-            cv2.LINE_AA
+            cv2.LINE_AA,
         )
 
         return frame_copy
-

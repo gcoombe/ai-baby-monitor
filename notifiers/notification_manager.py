@@ -1,6 +1,7 @@
 """
 Notification manager for sending alerts about baby monitor events.
 """
+
 import logging
 from datetime import datetime
 import requests
@@ -19,18 +20,18 @@ class NotificationManager:
             config: Configuration dictionary with notification settings
         """
         self.config = config
-        self.enabled = config.get('enabled', True)
-        self.methods = config.get('methods', ['console'])
-        self.event_config = config.get('events', {})
+        self.enabled = config.get("enabled", True)
+        self.methods = config.get("methods", ["console"])
+        self.event_config = config.get("events", {})
 
         # Initialize Pushbullet if configured
-        self.pushbullet_api_key = config.get('pushbullet', {}).get('api_key')
-        if 'pushbullet' in self.methods and not self.pushbullet_api_key:
+        self.pushbullet_api_key = config.get("pushbullet", {}).get("api_key")
+        if "pushbullet" in self.methods and not self.pushbullet_api_key:
             logger.warning("Pushbullet enabled but no API key provided")
 
         # Webhook URL
-        self.webhook_url = config.get('webhook', {}).get('url')
-        if 'webhook' in self.methods and not self.webhook_url:
+        self.webhook_url = config.get("webhook", {}).get("url")
+        if "webhook" in self.methods and not self.webhook_url:
             logger.warning("Webhook enabled but no URL provided")
 
     def should_notify(self, event_type):
@@ -66,12 +67,12 @@ class NotificationManager:
 
         for method in self.methods:
             try:
-                if method == 'console':
+                if method == "console":
                     self._send_console(title, message)
                     success = True
-                elif method == 'pushbullet':
+                elif method == "pushbullet":
                     success = self._send_pushbullet(title, message) or success
-                elif method == 'webhook':
+                elif method == "webhook":
                     success = self._send_webhook(title, message, event_type) or success
                 else:
                     logger.warning(f"Unknown notification method: {method}")
@@ -107,13 +108,9 @@ class NotificationManager:
             url = "https://api.pushbullet.com/v2/pushes"
             headers = {
                 "Access-Token": self.pushbullet_api_key,
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
             }
-            data = {
-                "type": "note",
-                "title": title,
-                "body": message
-            }
+            data = {"type": "note", "title": title, "body": message}
 
             response = requests.post(url, json=data, headers=headers, timeout=10)
             response.raise_for_status()
@@ -145,7 +142,7 @@ class NotificationManager:
                 "title": title,
                 "message": message,
                 "event_type": event_type,
-                "timestamp": datetime.now().isoformat()
+                "timestamp": datetime.now().isoformat(),
             }
 
             response = requests.post(self.webhook_url, json=data, timeout=10)
@@ -163,7 +160,7 @@ class NotificationManager:
         message = "Your baby has woken up and is active."
         if confidence:
             message += f"\nConfidence: {confidence:.0%}"
-        return self.send_notification(title, message, 'baby_awake')
+        return self.send_notification(title, message, "baby_awake")
 
     def notify_baby_stirring(self, confidence=None):
         """Send notification that baby is stirring"""
@@ -171,7 +168,7 @@ class NotificationManager:
         message = "Your baby is stirring but may not be fully awake."
         if confidence:
             message += f"\nConfidence: {confidence:.0%}"
-        return self.send_notification(title, message, 'baby_stirring')
+        return self.send_notification(title, message, "baby_stirring")
 
     def notify_cry_detected(self, confidence=None):
         """Send notification that crying was detected"""
@@ -179,13 +176,13 @@ class NotificationManager:
         message = "Your baby may be crying."
         if confidence:
             message += f"\nConfidence: {confidence:.0%}"
-        return self.send_notification(title, message, 'cry_detected')
+        return self.send_notification(title, message, "cry_detected")
 
     def notify_long_wake_period(self, duration_minutes):
         """Send notification about extended wake period"""
         title = "Extended Wake Period"
         message = f"Your baby has been awake for {duration_minutes:.0f} minutes."
-        return self.send_notification(title, message, 'long_wake_period')
+        return self.send_notification(title, message, "long_wake_period")
 
     def notify_unsafe_position(self, position, confidence=None):
         """Send notification about unsafe sleeping position"""
@@ -194,4 +191,4 @@ class NotificationManager:
         if confidence:
             message += f"\nConfidence: {confidence:.0%}"
         message += "\n\nPlease check on your baby immediately."
-        return self.send_notification(title, message, 'unsafe_position')
+        return self.send_notification(title, message, "unsafe_position")

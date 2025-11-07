@@ -1,6 +1,7 @@
 """
 Audio monitoring module for detecting baby cries and sounds.
 """
+
 import numpy as np
 import logging
 from threading import Thread, Event
@@ -12,6 +13,7 @@ logger = logging.getLogger(__name__)
 # Try to import pyaudio, but handle if not available
 try:
     import pyaudio
+
     AUDIO_AVAILABLE = True
 except ImportError:
     logger.warning("PyAudio not available. Audio monitoring will be disabled.")
@@ -42,14 +44,14 @@ class AudioMonitor:
         self.enabled = True
 
         # Audio settings
-        self.device_index = config['audio']['device_index']
-        self.sample_rate = config['audio']['sample_rate']
-        self.chunk_size = config['audio']['chunk_size']
-        self.channels = config['audio']['channels']
+        self.device_index = config["audio"]["device_index"]
+        self.sample_rate = config["audio"]["sample_rate"]
+        self.chunk_size = config["audio"]["chunk_size"]
+        self.channels = config["audio"]["channels"]
 
         # Detection settings
-        self.cry_threshold = config['detection']['audio']['cry_threshold']
-        self.noise_threshold = config['detection']['audio']['noise_threshold']
+        self.cry_threshold = config["detection"]["audio"]["cry_threshold"]
+        self.noise_threshold = config["detection"]["audio"]["noise_threshold"]
 
         # State tracking
         self.audio_interface = None
@@ -86,7 +88,7 @@ class AudioMonitor:
                 rate=self.sample_rate,
                 input=True,
                 input_device_index=self.device_index,
-                frames_per_buffer=self.chunk_size
+                frames_per_buffer=self.chunk_size,
             )
 
             self.running = True
@@ -127,13 +129,13 @@ class AudioMonitor:
         while self.running and not self.stop_event.is_set():
             try:
                 # Read audio data
-                audio_data = self.stream.read(self.chunk_size, exception_on_overflow=False)
+                audio_data = self.stream.read(
+                    self.chunk_size, exception_on_overflow=False
+                )
                 audio_array = np.frombuffer(audio_data, dtype=np.int16)
 
                 # Analyze audio
                 self._analyze_audio(audio_array)
-
-
 
             except Exception as e:
                 logger.error(f"Error in audio monitor loop: {e}")
@@ -147,7 +149,7 @@ class AudioMonitor:
             audio_data: NumPy array of audio samples
         """
         # Calculate RMS (Root Mean Square) for volume
-        rms = np.sqrt(np.mean(audio_data ** 2))
+        rms = np.sqrt(np.mean(audio_data**2))
 
         # Track noise levels
         self.noise_history.append(rms)
@@ -193,7 +195,9 @@ class AudioMonitor:
 
             # Baby cries typically have fundamental frequency around 300-600 Hz
             cry_freq_range = (250, 650)
-            cry_freq_mask = (frequencies >= cry_freq_range[0]) & (frequencies <= cry_freq_range[1])
+            cry_freq_mask = (frequencies >= cry_freq_range[0]) & (
+                frequencies <= cry_freq_range[1]
+            )
             cry_freq_energy = np.sum(magnitudes[cry_freq_mask])
 
             # Calculate total energy
@@ -234,15 +238,17 @@ class AudioMonitor:
 
         if confidence > self.cry_threshold:
             logger.info(f"Cry detected with confidence: {confidence:.2%}")
-            self.db.log_event('cry', confidence=confidence)
+            self.db.log_event("cry", confidence=confidence)
             self.notifier.notify_cry_detected(confidence)
 
     def get_status(self):
         """Get current monitoring status"""
         return {
-            'running': self.running,
-            'enabled': self.enabled,
-            'last_cry': self.last_cry_time.isoformat() if self.last_cry_time else None,
-            'last_noise': self.last_noise_time.isoformat() if self.last_noise_time else None,
-            'current_noise_level': self.noise_history[-1] if self.noise_history else 0
+            "running": self.running,
+            "enabled": self.enabled,
+            "last_cry": self.last_cry_time.isoformat() if self.last_cry_time else None,
+            "last_noise": (
+                self.last_noise_time.isoformat() if self.last_noise_time else None
+            ),
+            "current_noise_level": self.noise_history[-1] if self.noise_history else 0,
         }

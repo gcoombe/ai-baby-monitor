@@ -2,6 +2,7 @@
 Video monitoring module for detecting motion and determining if baby is awake.
 Uses picamera2 for Raspberry Pi camera support.
 """
+
 import cv2
 import numpy as np
 import logging
@@ -41,19 +42,25 @@ class VideoMonitor:
         self.notifier = notification_manager
 
         # Camera settings
-        self.device = config['camera']['device']
-        self.resolution = tuple(config['camera']['resolution'])
-        self.fps = config['camera']['fps']
-        self.rotation = config['camera']['rotation']
+        self.device = config["camera"]["device"]
+        self.resolution = tuple(config["camera"]["resolution"])
+        self.fps = config["camera"]["fps"]
+        self.rotation = config["camera"]["rotation"]
 
         # Detection settings
-        self.motion_threshold = config['detection']['video']['motion_threshold']    
-        self.motion_min_area = config['detection']['video']['motion_min_area']
-        self.awake_threshold = config['detection']['video']['awake_confidence_threshold']
+        self.motion_threshold = config["detection"]["video"]["motion_threshold"]
+        self.motion_min_area = config["detection"]["video"]["motion_min_area"]
+        self.awake_threshold = config["detection"]["video"][
+            "awake_confidence_threshold"
+        ]
 
         # Sleep tracking settings
-        self.awake_confirmation_time = config['sleep_tracking']['awake_confirmation_time']
-        self.sleep_confirmation_time = config['sleep_tracking']['sleep_confirmation_time']
+        self.awake_confirmation_time = config["sleep_tracking"][
+            "awake_confirmation_time"
+        ]
+        self.sleep_confirmation_time = config["sleep_tracking"][
+            "sleep_confirmation_time"
+        ]
 
         # State tracking
         self.camera = None
@@ -81,17 +88,19 @@ class VideoMonitor:
         # Pose estimation
         self.pose_estimator = None
         self.use_pose_estimation = False
-        self.unsafe_position_enabled = config.get('detect_unsafe_positions', {}).get('enabled', True)
+        self.unsafe_position_enabled = config.get("detect_unsafe_positions", {}).get(
+            "enabled", True
+        )
         self.current_position = None
         self.current_position_confidence = 0.0
         self.last_unsafe_position_alert = None
         self.unsafe_position_alert_cooldown = 60  # seconds between alerts
-        
+
         # Initialize pose estimator if available
         if TF_AVAILABLE and TopViewBabyPoseEstimator and SideViewBabyPoseEstimator:
             try:
-                camera_view = config['camera'].get('view', 'top').lower()
-                if camera_view == 'side':
+                camera_view = config["camera"].get("view", "top").lower()
+                if camera_view == "side":
                     self.pose_estimator = SideViewBabyPoseEstimator()
                     logger.info("Pose estimation enabled (Side View)")
                 else:
@@ -114,30 +123,32 @@ class VideoMonitor:
             return
 
         logger.info("Starting video monitor with picamera2...")
-        
+
         try:
             self.camera = Picamera2()
-            
+
             # Configure camera
             camera_config = self.camera.create_preview_configuration(
                 main={"size": self.resolution, "format": "RGB888"}
             )
             self.camera.configure(camera_config)
             self.camera.start()
-            
+
             # Give camera time to warm up
             time.sleep(2)
-            
+
             # Try to capture a test frame
             test_frame = self.camera.capture_array()
             if test_frame is None or test_frame.size == 0:
                 logger.error("picamera2 opened but failed to capture frame")
                 self.camera.close()
                 return False
-                
+
             logger.info(f"Successfully opened camera with picamera2")
-            logger.info(f"Camera properties: {test_frame.shape[1]}x{test_frame.shape[0]}")
-            
+            logger.info(
+                f"Camera properties: {test_frame.shape[1]}x{test_frame.shape[0]}"
+            )
+
         except Exception as e:
             logger.error(f"Failed to initialize picamera2: {e}")
             if self.camera:
@@ -210,18 +221,20 @@ class VideoMonitor:
                 keypoints = None
                 position = None
                 position_confidence = 0.0
-                
+
                 if self.use_pose_estimation and self.pose_estimator:
                     try:
                         keypoints = self.pose_estimator.predict(frame)
-                        position, position_confidence = self.pose_estimator.detect_sleeping_position(keypoints)
-                        
+                        position, position_confidence = (
+                            self.pose_estimator.detect_sleeping_position(keypoints)
+                        )
+
                         # Update current position
                         self.current_position = position
                         self.current_position_confidence = position_confidence
-                        
+
                         # Check for unsafe position
-                        if self.unsafe_position_enabled and position != 'unknown':
+                        if self.unsafe_position_enabled and position != "unknown":
                             self._handle_unsafe_position(position, position_confidence)
                     except Exception as e:
                         logger.error(f"Error in pose estimation: {e}")
@@ -242,10 +255,9 @@ class VideoMonitor:
                     keypoints=keypoints,
                     position=position,
                     position_confidence=position_confidence,
-                    pose_estimator=self.pose_estimator
+                    pose_estimator=self.pose_estimator,
                 )
 
-              
             except Exception as e:
                 logger.error(f"Error in video monitor loop: {e}")
                 time.sleep(1)
@@ -282,7 +294,9 @@ class VideoMonitor:
         fg_mask = cv2.morphologyEx(fg_mask, cv2.MORPH_CLOSE, kernel)
 
         # Find contours
-        contours, _ = cv2.findContours(fg_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        contours, _ = cv2.findContours(
+            fg_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+        )
 
         # Calculate total motion area
         total_area = sum(cv2.contourArea(contour) for contour in contours)
@@ -303,7 +317,7 @@ class VideoMonitor:
 
         if not self.is_baby_awake:
             # Baby might be stirring
-            self.db.log_event('stirring', confidence=confidence)
+            self.db.log_event("stirring", confidence=confidence)
             self.db.record_stir()
 
             # Check if we should notify
@@ -319,21 +333,27 @@ class VideoMonitor:
             confidence: Confidence of detection
         """
         now = datetime.now()
-        
+
         # Check if position is unsafe
         if self.pose_estimator.is_unsafe_position(position):
             # Log the event
-            self.db.log_event('unsafe_position', confidence=confidence, 
-                            metadata={'position': position})
-            
+            self.db.log_event(
+                "unsafe_position",
+                confidence=confidence,
+                metadata={"position": position},
+            )
+
             # Send notification if cooldown period has passed
             should_notify = (
-                self.last_unsafe_position_alert is None or
-                (now - self.last_unsafe_position_alert).total_seconds() > self.unsafe_position_alert_cooldown
+                self.last_unsafe_position_alert is None
+                or (now - self.last_unsafe_position_alert).total_seconds()
+                > self.unsafe_position_alert_cooldown
             )
-            
+
             if should_notify:
-                logger.warning(f"Unsafe sleeping position detected: {position} (confidence: {confidence:.2f})")
+                logger.warning(
+                    f"Unsafe sleeping position detected: {position} (confidence: {confidence:.2f})"
+                )
                 self.notifier.notify_unsafe_position(position, confidence)
                 self.last_unsafe_position_alert = now
 
@@ -343,8 +363,9 @@ class VideoMonitor:
 
         # Check for recent activity
         has_recent_motion = (
-            self.last_significant_motion and
-            (now - self.last_significant_motion).total_seconds() < self.awake_confirmation_time
+            self.last_significant_motion
+            and (now - self.last_significant_motion).total_seconds()
+            < self.awake_confirmation_time
         )
 
         if has_recent_motion:
@@ -373,7 +394,9 @@ class VideoMonitor:
                     self.inactivity_start_time = now
                 else:
                     # Check if inactivity has been sustained long enough
-                    inactivity_duration = (now - self.inactivity_start_time).total_seconds()
+                    inactivity_duration = (
+                        now - self.inactivity_start_time
+                    ).total_seconds()
                     if inactivity_duration >= self.sleep_confirmation_time:
                         self._set_baby_awake(False)
 
@@ -392,13 +415,13 @@ class VideoMonitor:
         if is_awake:
             # Baby woke up
             logger.info("Baby is now awake")
-            self.db.log_event('awake', confidence=0.9)
+            self.db.log_event("awake", confidence=0.9)
             self.db.end_sleep_session()
             self.notifier.notify_baby_awake(confidence=0.9)
         else:
             # Baby fell asleep
             logger.info("Baby is now asleep")
-            self.db.log_event('asleep', confidence=0.9)
+            self.db.log_event("asleep", confidence=0.9)
             self.db.start_sleep_session()
 
     def get_current_frame(self):
@@ -411,14 +434,20 @@ class VideoMonitor:
         """Get current monitoring status"""
         recording_paths = self.video_recorder.get_current_recording_path()
         return {
-            'running': self.running,
-            'baby_awake': self.is_baby_awake,
-            'last_motion': self.last_motion_time.isoformat() if self.last_motion_time else None,
-            'last_significant_motion': self.last_significant_motion.isoformat() if self.last_significant_motion else None,
-            'recording': self.video_recorder.is_recording(),
-            'recording_path_annotated': recording_paths['annotated'],
-            'recording_path_raw': recording_paths['raw'],
-            'pose_estimation_enabled': self.use_pose_estimation,
-            'current_position': self.current_position,
-            'position_confidence': self.current_position_confidence
+            "running": self.running,
+            "baby_awake": self.is_baby_awake,
+            "last_motion": (
+                self.last_motion_time.isoformat() if self.last_motion_time else None
+            ),
+            "last_significant_motion": (
+                self.last_significant_motion.isoformat()
+                if self.last_significant_motion
+                else None
+            ),
+            "recording": self.video_recorder.is_recording(),
+            "recording_path_annotated": recording_paths["annotated"],
+            "recording_path_raw": recording_paths["raw"],
+            "pose_estimation_enabled": self.use_pose_estimation,
+            "current_position": self.current_position,
+            "position_confidence": self.current_position_confidence,
         }
