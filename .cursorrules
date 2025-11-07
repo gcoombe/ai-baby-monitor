@@ -1,0 +1,109 @@
+# AI Baby Monitor - Cursor Rules
+
+## Project Context
+AI-powered baby monitoring system for Raspberry Pi 5. Uses computer vision (OpenCV, MoveNet) and audio processing for sleep/wake detection, crying detection, and sleeping position monitoring.
+
+**Full context**: See `claude.md` for complete architecture details.
+
+## Critical Conventions
+
+### 1. Video Annotations - SINGLE SOURCE OF TRUTH
+**⚠️ NEVER add annotation code outside `VideoAnnotator` class**
+
+All overlays (motion contours, pose keypoints, labels, warnings) go in:
+- `monitors/video_annotator.py` → `VideoAnnotator.annotate_frame()`
+
+Both `video_recorder.py` and `test_video.py` use this shared class.
+
+### 2. Dual Recording System
+```yaml
+save_annotated: true  # With overlays
+save_raw: true        # Clean footage
+```
+
+`get_current_recording_path()` returns `dict` with 'annotated' and 'raw' keys.
+
+### 3. Camera Views Affect Behavior
+- `camera.view: "top"` → TopViewBabyPoseEstimator (unsafe: face-down)
+- `camera.view: "side"` → SideViewBabyPoseEstimator (unsafe: head low)
+
+### 4. State Machine with Confirmation
+Sleep state changes require confirmation periods (30s awake, 5min sleep) to prevent flapping.
+
+## Code Style
+
+- **Python 3.13**
+- **Formatting**: Use `black` for all Python code
+- **Imports**: Group stdlib, third-party, local
+- **Logging**: Use module-level logger, never print()
+- **Threading**: Use `Event()` for shutdown signals
+- **Config**: All thresholds in `config.yaml`, never hardcoded
+- **Docstrings**: Required for classes and public methods
+- **Type hints**: Encouraged for new code
+
+## Architecture Patterns
+
+### Module Responsibilities
+- `main.py`: BabyMonitor orchestrator
+- `video_monitor.py`: Motion detection, pose integration
+- `video_recorder.py`: Multi-mode recording (continuous/motion/event)
+- `video_annotator.py`: All annotation logic
+- `recording_manager.py`: File management, cleanup
+- `audio_monitor.py`: Cry detection
+- `notification_manager.py`: Multi-channel alerts
+- `pose_estimator.py`: Abstract base for MoveNet
+
+### Threading Model
+- Main: Lifecycle management
+- Video monitor: Frame processing
+- Audio monitor: Audio processing
+- Web server: Flask (daemon)
+- Cleanup: Periodic recording cleanup (daemon)
+
+All threads have graceful start/stop.
+
+## Testing
+
+Always test video changes with:
+```bash
+python test_video.py video.mp4 --show-video --save-output test.mp4
+```
+
+Output must match live recording (same VideoAnnotator).
+
+## Dependencies
+
+- `requirements.txt`: Raspberry Pi core
+- `requirements-mac.txt`: Mac-specific
+- `requirements-ml.txt`: Optional TensorFlow for pose estimation
+
+TensorFlow is optional - system gracefully degrades.
+
+## Common Mistakes to Avoid
+
+1. Duplicating annotation code → Use VideoAnnotator
+2. Assuming get_current_recording_path() returns string → Returns dict now
+3. Ignoring camera view setting → Affects pose detection logic
+4. Hardcoding thresholds → Use config.yaml
+5. Not checking TF_AVAILABLE before pose estimation
+6. Expecting instant state changes → Confirmation periods by design
+
+## File Naming Conventions
+
+- Recordings: `recording_YYYYMMDD_HHMMSS_{annotated|raw}.mp4`
+- Legacy: `recording_YYYYMMDD_HHMMSS.mp4` (backward compatible)
+- Database: `data/baby_monitor.db`
+- Logs: `logs/baby_monitor.log`
+
+## When Making Changes
+
+- **New annotation**: Add to `VideoAnnotator.annotate_frame()`
+- **New notification**: Extend `NotificationManager`
+- **New pose heuristic**: Subclass `BabyPoseEstimator`
+- **New event type**: Add to config + database + notification conditions
+- **Config changes**: Update `config.yaml` + document in comments
+
+---
+
+**See `claude.md` for detailed architecture and design patterns**
+
