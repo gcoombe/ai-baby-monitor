@@ -1,0 +1,86 @@
+{
+  "video_path": "recordings/recording_20250101_120000_raw.mp4",
+  "duration": 300.0,
+  "annotated_date": "2025-01-07T12:00:00",
+  "states": [
+    {
+      "start": 0,
+      "end": 180,
+      "state": "asleep",
+      "confidence": 1.0
+    },
+    {
+      "start": 180,
+      "end": 210,
+      "state": "stirring",
+      "confidence": 0.9
+    },
+    {
+      "start": 210,
+      "end": 300,
+      "state": "awake",
+      "confidence": 1.0
+    }
+  ],
+  "cries": [
+    {
+      "start": 195,
+      "end": 205,
+      "intensity": "low"
+    },
+    {
+      "start": 240,
+      "end": 255,
+      "intensity": "medium"
+    }
+  ],
+  "positions": [
+    {
+      "start": 0,
+      "end": 180,
+      "position": "back",
+      "is_unsafe": false,
+      "notes": "Sleeping on back in safe position"
+    },
+    {
+      "start": 180,
+      "end": 220,
+      "position": "side_right",
+      "is_unsafe": false,
+      "notes": "Rolled to side while stirring"
+    },
+    {
+      "start": 220,
+      "end": 300,
+      "position": "back",
+      "is_unsafe": false,
+      "notes": "Back on back, awake and moving"
+    }
+  ],
+  "motions": [
+    {
+      "start": 0,
+      "end": 175,
+      "has_motion": false,
+      "motion_level": null
+    },
+    {
+      "start": 175,
+      "end": 215,
+      "has_motion": true,
+      "motion_level": "medium"
+    },
+    {
+      "start": 215,
+      "end": 300,
+      "has_motion": true,
+      "motion_level": "high"
+    }
+  ],
+  "metadata": {
+    "annotator": "parent",
+    "camera_view": "top",
+    "lighting": "night_vision",
+    "notes": "Example annotation showing typical wake-up sequence"
+  }
+}

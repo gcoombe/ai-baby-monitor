@@ -66,7 +66,6 @@ pose_estimation:
   # This completely ignores static objects (like mobiles) and only processes moving areas (baby)
   # If no motion or motion too small, pose estimation is SKIPPED entirely
   roi_mask:
-    use_motion_roi: true  # Enable motion-based ROI (REQUIRED to ignore static mobiles)
     motion_roi_expansion: 50  # Pixels to expand motion bounding box (to include full body)
     motion_roi_min_area: 500  # Minimum motion area required to run pose estimation
   

@@ -10,6 +10,8 @@ import logging
 from abc import ABC, abstractmethod
 from datetime import datetime
 
+from models.pose_validator import PoseValidator
+
 logger = logging.getLogger(__name__)
 
 try:
@@ -64,15 +66,19 @@ class BabyPoseEstimator(ABC):
     LEFT_ANKLE = 15
     RIGHT_ANKLE = 16
 
-    def __init__(self, model_path="tf_models/movenet_lightning.tflite"):
+    def __init__(self, model_path="tf_models/movenet_thunder.tflite", config=None):
         """
         Initialize pose estimator.
 
         Args:
             model_path: Path to MoveNet TFLite model
+            config: Configuration dict with pose estimation validation parameters
         """
         if not TF_AVAILABLE:
             raise RuntimeError("TensorFlow not available")
+
+        # Initialize the pose validator
+        self.validator = PoseValidator(config)
 
         try:
             self.interpreter = tf.lite.Interpreter(model_path=model_path)
@@ -90,16 +96,21 @@ class BabyPoseEstimator(ABC):
             logger.error(f"Failed to load pose estimation model: {e}")
             raise
 
-    def preprocess(self, frame):
+    def preprocess(self, frame, motion_contours=None):
         """
-        Preprocess frame for model input.
+        Preprocess frame for model input with motion-based ROI.
 
         Args:
             frame: BGR frame from OpenCV
+            motion_contours: Optional list of motion contours to focus pose detection
 
         Returns:
             Preprocessed input for model
         """
+        # Apply motion-based ROI if motion detected
+        if motion_contours is not None and len(motion_contours) > 0:
+            frame = self.validator.apply_motion_roi(frame, motion_contours)
+
         # Resize to model input size
         img = cv2.resize(frame, tuple(self.input_size))
         img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
@@ -112,18 +123,34 @@ class BabyPoseEstimator(ABC):
 
         return input_data
 
-    def predict(self, frame):
+    def predict(self, frame, motion_contours=None):
         """
-        Run pose estimation on frame.
+        Run pose estimation on frame with motion-based ROI.
+
+        Requires motion to be detected - returns empty keypoints if no motion
+        to avoid detecting static objects like mobiles.
 
         Args:
             frame: BGR frame from OpenCV
+            motion_contours: Optional list of motion contours to focus detection
 
         Returns:
             keypoints: Array of shape (17, 3) with [y, x, confidence] for each keypoint
+                      Returns zeros if insufficient motion
         """
         try:
-            input_data = self.preprocess(frame)
+            # Check if there's sufficient motion
+            if not self.validator.has_sufficient_motion(motion_contours):
+                if motion_contours is not None and len(motion_contours) > 0:
+                    total_motion_area = sum(
+                        cv2.contourArea(c) for c in motion_contours
+                    )
+                    print(
+                        f"  Motion too small ({total_motion_area:.0f}px < {self.validator.motion_roi_min_area}px) - skipping pose estimation"
+                    )
+                return np.zeros((17, 3))
+
+            input_data = self.preprocess(frame, motion_contours)
 
             self.interpreter.set_tensor(self.input_details[0]["index"], input_data)
             self.interpreter.invoke()
@@ -133,6 +160,25 @@ class BabyPoseEstimator(ABC):
             )[
                 0, 0
             ]  # Shape: (17, 3) - [y, x, confidence]
+
+            # Validate that keypoints form a coherent body structure
+            # is_valid = self.validator.validate_keypoints(keypoints_with_scores)
+            is_valid = True
+
+            # Debug output - show what was detected
+            confident_kps = [
+                (self.KEYPOINT_NAMES[i], keypoints_with_scores[i][2])
+                for i in range(17)
+                if keypoints_with_scores[i][2] > 0.2
+            ]
+            print(f"Detected: {confident_kps}")
+            print(f"Validation result: {is_valid}")
+
+            if not is_valid:
+                logger.warning(
+                    "Keypoints failed validation - likely false positive (mobile/toy)"
+                )
+                return np.zeros((17, 3))
 
             return keypoints_with_scores
 

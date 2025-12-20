@@ -105,5 +105,10 @@ TensorFlow is optional - system gracefully degrades.
 
 ---
 
+## Agent instructions
+- Ask as many clarifying questions as possible before making changes
+- Don't apply comments to code indicating why a change as made. Comments should only be required for clarifying how something works not why the change was made
+- Add a markdown file explaning complex changes. These should not be checked in
+
 **See `claude.md` for detailed architecture and design patterns**
 
