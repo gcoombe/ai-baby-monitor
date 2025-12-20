@@ -13,7 +13,7 @@ video_storage:
   recording_mode: "motion"  # Options: continuous, motion, event
   segment_duration: 300  # Seconds per video file (5 minutes)
   retention_days: 7  # Days to keep recordings (0 = keep forever)
-  quality: "high"  # Options: low, medium, high (high uses H.264 with hardware acceleration)
+  quality: "high"  # Options: low (mp4v), medium (mp4v), high (H.264 with auto-fallback)
   include_timestamp: true  # Add timestamp overlay to videos
   save_annotated: true  # Save video with motion contours, state, and position overlays
   save_raw: true  # Save raw video without annotations (can be saved simultaneously with annotated)
@@ -28,8 +28,8 @@ audio:
 
 detection:
   video:
-    motion_threshold: 25  # Sensitivity for motion detection (lower = more sensitive)
-    motion_min_area: 500  # Minimum area in pixels to consider as motion
+    motion_threshold: 30  # Sensitivity for motion detection (lower = more sensitive)
+    motion_min_area: 300  # Minimum area in pixels to consider as motion
     awake_confidence_threshold: 0.7  # Confidence threshold for awake detection
 
   audio:
@@ -38,7 +38,7 @@ detection:
 
 sleep_tracking:
   awake_confirmation_time: 30  # Seconds of continuous activity to confirm awake
-  sleep_confirmation_time: 300  # Seconds of inactivity to confirm asleep (5 minutes)
+  sleep_confirmation_time: 180  # Seconds of inactivity to confirm asleep (5 minutes)
 
 notifications:
   enabled: true
@@ -56,9 +56,36 @@ notifications:
     baby_stirring: true
     cry_detected: true
     long_wake_period: true  # Alert if awake for extended period
+    unsafe_position: true  # Alert if baby detected in unsafe sleeping position
 
 detect_unsafe_positions:
   enabled: true
+  
+pose_estimation:
+  # Motion-based ROI: Only run pose detection when motion is detected
+  # This completely ignores static objects (like mobiles) and only processes moving areas (baby)
+  # If no motion or motion too small, pose estimation is SKIPPED entirely
+  roi_mask:
+    use_motion_roi: true  # Enable motion-based ROI (REQUIRED to ignore static mobiles)
+    motion_roi_expansion: 50  # Pixels to expand motion bounding box (to include full body)
+    motion_roi_min_area: 500  # Minimum motion area required to run pose estimation
+  
+  # Validation parameters to filter false positives (e.g., detecting mobiles as babies)
+  # NOTE: Optimized for babies in sleep sacks - focuses on upper body (shoulders, head, arms)
+  # Hips and legs are often not visible and are not required for validation
+  min_confidence: 0.1  # Minimum confidence for keypoint validation
+  min_valid_points: 3  # Minimum number of confident keypoints (nose, 2 shoulders, 1+ other)
+  max_shoulder_distance: 0.6  # Maximum distance between shoulders (normalized 0-1)
+  min_shoulder_distance: 0.02  # Minimum distance between shoulders
+  max_torso_length: 0.6  # Maximum torso length from shoulders to hips (only checked if hips visible)
+  max_body_height: 0.9  # Maximum body bounding box height
+  max_body_width: 0.9  # Maximum body bounding box width
+  min_body_height: 0.05  # Minimum body bounding box height
+  min_body_width: 0.05  # Minimum body bounding box width
+  max_avg_scatter: 0.30  # Maximum average distance of keypoints from centroid (filters scattered mobiles)
+  max_keypoint_distance: 0.6  # Maximum distance of any keypoint from centroid (filters mobiles)
+  max_face_spread: 0.15  # Maximum distance between facial features (eyes/ears/nose must be clustered)
+  max_face_to_shoulder_distance: 0.35  # Maximum distance from face to shoulders (prevents mobile FPs)
 
 database:
   path: "data/baby_monitor.db"
@@ -70,5 +97,5 @@ web:
   debug: false
 
 logging:
-  level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+  level: "DEBUG"  # DEBUG, INFO, WARNING, ERROR
   file: "logs/baby_monitor.log"

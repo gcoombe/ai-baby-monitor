@@ -5,6 +5,12 @@ Test Baby Monitor Algorithm on Stored Video
 This script processes a pre-recorded video file through the baby monitoring
 algorithm to test detection accuracy and visualize results.
 
+The script loads configuration from config.yaml by default, which includes:
+- Motion detection thresholds
+- Camera view settings (top/side)
+- Pose estimation validation parameters
+- Sleep/wake confirmation times
+
 Usage:
     python test_video.py <video_file> [options]
 
@@ -12,6 +18,8 @@ Examples:
     python test_video.py recording.mp4
     python test_video.py recording.mp4 --show-video
     python test_video.py recording.mp4 --save-output results.mp4 --report report.txt
+    python test_video.py recording.mp4 --config custom_config.yaml
+    python test_video.py recording.mp4 --camera-view side --rotation 180
 """
 import cv2
 import numpy as np
@@ -22,6 +30,7 @@ import os
 from datetime import datetime, timedelta
 from collections import defaultdict
 import json
+import yaml
 
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -39,6 +48,19 @@ except ImportError:
 from monitors.video_annotator import VideoAnnotator
 
 logger = logging.getLogger(__name__)
+
+
+def load_config(config_path="config.yaml"):
+    """Load configuration from YAML file"""
+    try:
+        with open(config_path, "r") as f:
+            return yaml.safe_load(f)
+    except FileNotFoundError:
+        logger.warning(f"Config file not found: {config_path}, using defaults")
+        return {}
+    except Exception as e:
+        logger.error(f"Error loading config: {e}")
+        return {}
 
 
 class VideoTester:
@@ -62,11 +84,22 @@ class VideoTester:
         self.frame_width = 0
         self.frame_height = 0
 
-        # Detection settings
-        self.motion_threshold = self.config.get("motion_threshold", 25)
-        self.motion_min_area = self.config.get("motion_min_area", 500)
-        self.awake_confirmation_time = self.config.get("awake_confirmation_time", 30)
-        self.sleep_confirmation_time = self.config.get("sleep_confirmation_time", 300)
+        # Detection settings - handle both flat and nested config formats
+        # Nested format (from config.yaml)
+        if "detection" in self.config:
+            detection_config = self.config.get("detection", {})
+            video_config = detection_config.get("video", {})
+            self.motion_threshold = video_config.get("motion_threshold", 30)
+            self.motion_min_area = video_config.get("motion_min_area", 300)
+        else:
+            # Flat format (from command-line args)
+            self.motion_threshold = self.config.get("motion_threshold", 30)
+            self.motion_min_area = self.config.get("motion_min_area", 300)
+        
+        # Sleep tracking settings
+        sleep_tracking = self.config.get("sleep_tracking", {})
+        self.awake_confirmation_time = sleep_tracking.get("awake_confirmation_time", 30)
+        self.sleep_confirmation_time = sleep_tracking.get("sleep_confirmation_time", 180)
 
         # Motion detector
         self.background_subtractor = cv2.createBackgroundSubtractorMOG2(
@@ -136,12 +169,17 @@ class VideoTester:
         # Initialize pose estimator if available
         if TF_AVAILABLE and TopViewBabyPoseEstimator and SideViewBabyPoseEstimator:
             try:
-                camera_view = self.config.get("camera_view", "top").lower()
+                # Get camera view from nested or flat config
+                if "camera" in self.config:
+                    camera_view = self.config.get("camera", {}).get("view", "top").lower()
+                else:
+                    camera_view = self.config.get("camera_view", "top").lower()
+                
                 if camera_view == "side":
-                    self.pose_estimator = SideViewBabyPoseEstimator()
+                    self.pose_estimator = SideViewBabyPoseEstimator(config=self.config)
                     logger.info("Pose estimation enabled (Side View)")
                 else:
-                    self.pose_estimator = TopViewBabyPoseEstimator()
+                    self.pose_estimator = TopViewBabyPoseEstimator(config=self.config)
                     logger.info("Pose estimation enabled (Top View)")
                 self.use_pose_estimation = True
             except Exception as e:
@@ -296,7 +334,8 @@ class VideoTester:
 
         if self.use_pose_estimation and self.pose_estimator:
             try:
-                keypoints = self.pose_estimator.predict(frame)
+                # Pass motion contours to focus pose detection on moving areas
+                keypoints = self.pose_estimator.predict(frame, contours)
                 position, position_confidence = (
                     self.pose_estimator.detect_sleeping_position(keypoints)
                 )
@@ -360,7 +399,11 @@ class VideoTester:
                     break
 
                 # Apply rotation if needed
-                rotation = self.config.get("rotation", 0)
+                if "camera" in self.config:
+                    rotation = self.config.get("camera", {}).get("rotation", 0)
+                else:
+                    rotation = self.config.get("rotation", 0)
+                
                 if rotation == 90:
                     frame = cv2.rotate(frame, cv2.ROTATE_90_CLOCKWISE)
                 elif rotation == 180:
@@ -559,16 +602,31 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
+  # Use default config.yaml
   python test_video.py recording.mp4
+  
+  # Display video during processing
   python test_video.py recording.mp4 --show-video
+  
+  # Generate analysis report
   python test_video.py recording.mp4 --save-output results.mp4 --report report.txt
-  python test_video.py recording.mp4 --rotation 180
-  python test_video.py recording.mp4 --camera-view side
-  python test_video.py recording.mp4 --camera-view top --show-video
+  
+  # Use custom config file
+  python test_video.py recording.mp4 --config custom_config.yaml
+  
+  # Override specific settings from config
+  python test_video.py recording.mp4 --rotation 180 --camera-view side
+  python test_video.py recording.mp4 --motion-threshold 40 --show-video
         """,
     )
 
     parser.add_argument("video", help="Path to video file")
+    parser.add_argument(
+        "--config",
+        metavar="FILE",
+        default="config.yaml",
+        help="Path to config file (default: config.yaml)",
+    )
     parser.add_argument(
         "--show-video",
         action="store_true",
@@ -585,34 +643,29 @@ Examples:
     parser.add_argument(
         "--rotation",
         type=int,
-        default=0,
         choices=[0, 90, 180, 270],
-        help="Rotate video (0, 90, 180, or 270 degrees)",
+        help="Override rotation from config (0, 90, 180, or 270 degrees)",
     )
     parser.add_argument(
         "--camera-view",
         type=str,
-        default="top",
         choices=["top", "side"],
-        help="Camera view configuration: top (above baby) or side (beside baby) (default: top)",
+        help="Override camera view from config: top (above baby) or side (beside baby)",
     )
     parser.add_argument(
         "--motion-threshold",
         type=int,
-        default=25,
-        help="Motion detection sensitivity (default: 25)",
+        help="Override motion detection sensitivity from config",
     )
     parser.add_argument(
         "--motion-min-area",
         type=int,
-        default=500,
-        help="Minimum motion area in pixels (default: 500)",
+        help="Override minimum motion area in pixels from config",
     )
     parser.add_argument(
-        "--awake_confirmation_time",
+        "--awake-confirmation-time",
         type=int,
-        default=30,
-        help="Duration of continuous activity to confirm awake (default: 30)",
+        help="Override duration of continuous activity to confirm awake from config",
     )
     parser.add_argument(
         "--log-level",
@@ -635,15 +688,42 @@ Examples:
         logger.error(f"Video file not found: {args.video}")
         sys.exit(1)
 
-    # Create config from args
-    config = {
-        "motion_threshold": args.motion_threshold,
-        "motion_min_area": args.motion_min_area,
-        "rotation": args.rotation,
-        "camera_view": args.camera_view,
-        "awake_confirmation_time": 30,
-        "sleep_confirmation_time": 300,
-    }
+    # Load config from file
+    config = load_config(args.config)
+    
+    # Apply command-line overrides (create flat structure for overrides)
+    if args.rotation is not None:
+        if "camera" not in config:
+            config["camera"] = {}
+        config["camera"]["rotation"] = args.rotation
+    
+    if args.camera_view is not None:
+        if "camera" not in config:
+            config["camera"] = {}
+        config["camera"]["view"] = args.camera_view
+    
+    if args.motion_threshold is not None:
+        if "detection" not in config:
+            config["detection"] = {}
+        if "video" not in config["detection"]:
+            config["detection"]["video"] = {}
+        config["detection"]["video"]["motion_threshold"] = args.motion_threshold
+    
+    if args.motion_min_area is not None:
+        if "detection" not in config:
+            config["detection"] = {}
+        if "video" not in config["detection"]:
+            config["detection"]["video"] = {}
+        config["detection"]["video"]["motion_min_area"] = args.motion_min_area
+    
+    if args.awake_confirmation_time is not None:
+        if "sleep_tracking" not in config:
+            config["sleep_tracking"] = {}
+        config["sleep_tracking"]["awake_confirmation_time"] = args.awake_confirmation_time
+    
+    logger.info(f"Loaded configuration from: {args.config}")
+    if args.rotation is not None or args.camera_view is not None or args.motion_threshold is not None or args.motion_min_area is not None:
+        logger.info("Applied command-line overrides")
 
     try:
         # Create tester

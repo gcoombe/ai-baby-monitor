@@ -27,7 +27,12 @@ class TimeRange:
 
 @dataclass
 class StateAnnotation:
-    """Ground truth for baby state during a time range."""
+    """
+    Ground truth for baby state during a time range.
+    
+    Note: In annotation tools (CVAT, Label Studio), use 'state' as the label
+    with attributes: {"value": "asleep"|"stirring"|"awake", "confidence": 0.0-1.0}
+    """
     start: float  # seconds from video start
     end: float    # seconds from video start
     state: str    # "asleep", "stirring", "awake"

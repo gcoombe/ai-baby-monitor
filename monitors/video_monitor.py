@@ -10,13 +10,13 @@ from threading import Thread, Event
 from datetime import datetime, timedelta
 import time
 from monitors.video_recorder import VideoRecorder
-from picamera2 import Picamera2
 
 # Import pose estimation
 try:
     from models.pose_estimator import TF_AVAILABLE
     from models.top_view_estimator import TopViewBabyPoseEstimator
     from models.side_view_estimator import SideViewBabyPoseEstimator
+    from picamera2 import Picamera2
 except ImportError:
     TF_AVAILABLE = False
     TopViewBabyPoseEstimator = None
@@ -101,10 +101,10 @@ class VideoMonitor:
             try:
                 camera_view = config["camera"].get("view", "top").lower()
                 if camera_view == "side":
-                    self.pose_estimator = SideViewBabyPoseEstimator()
+                    self.pose_estimator = SideViewBabyPoseEstimator(config=config)
                     logger.info("Pose estimation enabled (Side View)")
                 else:
-                    self.pose_estimator = TopViewBabyPoseEstimator()
+                    self.pose_estimator = TopViewBabyPoseEstimator(config=config)
                     logger.info("Pose estimation enabled (Top View)")
                 self.use_pose_estimation = True
             except Exception as e:
@@ -224,7 +224,8 @@ class VideoMonitor:
 
                 if self.use_pose_estimation and self.pose_estimator:
                     try:
-                        keypoints = self.pose_estimator.predict(frame)
+                        # Pass motion contours to focus pose detection on moving areas
+                        keypoints = self.pose_estimator.predict(frame, contours)
                         position, position_confidence = (
                             self.pose_estimator.detect_sleeping_position(keypoints)
                         )

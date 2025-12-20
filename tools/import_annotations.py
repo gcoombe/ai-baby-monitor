@@ -57,13 +57,16 @@ def import_from_cvat_csv(csv_path: str, video_path: str, video_duration: float) 
                     pass
 
             # Categorize annotation by label
-            if label in ['asleep', 'stirring', 'awake']:
-                annotation.states.append(StateAnnotation(
-                    start=start,
-                    end=end,
-                    state=label,
-                    confidence=attributes.get('confidence')
-                ))
+            if label == 'state':
+                # State is now a single label with a 'value' attribute
+                state_value = attributes.get('value', attributes.get('state'))
+                if state_value and state_value in ['asleep', 'stirring', 'awake']:
+                    annotation.states.append(StateAnnotation(
+                        start=start,
+                        end=end,
+                        state=state_value,
+                        confidence=attributes.get('confidence')
+                    ))
 
             elif label in ['crying', 'cry']:
                 annotation.cries.append(CryAnnotation(
@@ -91,6 +94,105 @@ def import_from_cvat_csv(csv_path: str, video_path: str, video_duration: float) 
                     motion_level=attributes.get('level')
                 ))
 
+    return annotation
+
+
+def import_from_datumaro(json_path: str, video_path: str, video_duration: float) -> VideoAnnotation:
+    """
+    Import annotations from Datumaro JSON export (CVAT's Datumaro 1.0 format).
+    
+    This is a simpler JSON format that CVAT can export.
+    
+    Args:
+        json_path: Path to Datumaro JSON export
+        video_path: Path to the video file
+        video_duration: Duration of video in seconds
+        
+    Returns:
+        VideoAnnotation object
+    """
+    annotation = VideoAnnotation(video_path=video_path, duration=video_duration)
+    
+    with open(json_path, 'r') as f:
+        data = json.load(f)
+    
+    # Datumaro format has items (frames/videos) with annotations
+    items = data.get('items', [])
+    
+    for item in items:
+        annotations_list = item.get('annotations', [])
+        
+        for ann in annotations_list:
+            # Get label and attributes
+            label_id = ann.get('label_id')
+            attributes = ann.get('attributes', {})
+            
+            # Get label name from categories
+            categories = data.get('categories', {})
+            label_categories = categories.get('label', {})
+            labels = label_categories.get('labels', [])
+            
+            label = None
+            if label_id is not None and label_id < len(labels):
+                label = labels[label_id].get('name', '').lower()
+            
+            # For video annotations, we need frame info
+            # Datumaro stores tracks, so we look for frame ranges
+            frame = item.get('frame', 0)
+            
+            # Check if this is a track annotation with frame range
+            points = ann.get('points', [])
+            if 'frame' in ann:
+                frame_start = ann['frame']
+                frame_end = ann.get('frame_end', frame_start + 1)
+            else:
+                # Single frame annotation
+                frame_start = frame
+                frame_end = frame + 1
+            
+            # Convert frames to seconds (default 30fps)
+            fps = item.get('fps', 30.0)
+            start = frame_start / fps
+            end = frame_end / fps
+            
+            # Parse based on label
+            if label == 'state':
+                state_value = attributes.get('value', attributes.get('state'))
+                if state_value and state_value in ['asleep', 'stirring', 'awake']:
+                    annotation.states.append(StateAnnotation(
+                        start=start,
+                        end=end,
+                        state=state_value,
+                        confidence=float(attributes.get('confidence')) if 'confidence' in attributes else None
+                    ))
+            
+            elif label in ['crying', 'cry']:
+                annotation.cries.append(CryAnnotation(
+                    start=start,
+                    end=end,
+                    intensity=attributes.get('intensity')
+                ))
+            
+            elif label == 'position':
+                position_value = attributes.get('value')
+                if position_value:
+                    annotation.positions.append(PositionAnnotation(
+                        start=start,
+                        end=end,
+                        position=position_value,
+                        is_unsafe=attributes.get('unsafe', False),
+                        notes=attributes.get('notes')
+                    ))
+            
+            elif label in ['motion', 'no_motion']:
+                has_motion = label == 'motion'
+                annotation.motions.append(MotionAnnotation(
+                    start=start,
+                    end=end,
+                    has_motion=has_motion,
+                    motion_level=attributes.get('level')
+                ))
+    
     return annotation
 
 
@@ -130,13 +232,20 @@ def import_from_label_studio(json_path: str, video_path: str, video_duration: fl
                 start = value.get('start', 0)
                 end = value.get('end', 0)
 
+                # Get attributes from Label Studio
+                attributes = value.get('attributes', {})
+
                 # Similar categorization as CVAT
-                if label in ['asleep', 'stirring', 'awake']:
-                    annotation.states.append(StateAnnotation(
-                        start=start,
-                        end=end,
-                        state=label
-                    ))
+                if label == 'state':
+                    # State is now a single label with a 'value' attribute
+                    state_value = attributes.get('value', attributes.get('state'))
+                    if state_value and state_value in ['asleep', 'stirring', 'awake']:
+                        annotation.states.append(StateAnnotation(
+                            start=start,
+                            end=end,
+                            state=state_value,
+                            confidence=attributes.get('confidence')
+                        ))
 
                 elif label in ['crying', 'cry']:
                     annotation.cries.append(CryAnnotation(
@@ -163,10 +272,10 @@ def import_from_simple_json(json_path: str) -> VideoAnnotation:
         "video": "path/to/video.mp4",
         "duration": 300.0,
         "annotations": [
-            {"start": 0, "end": 120, "type": "state", "value": "asleep"},
-            {"start": 120, "end": 150, "type": "state", "value": "stirring"},
-            {"start": 140, "end": 160, "type": "crying"},
-            {"start": 0, "end": 300, "type": "position", "value": "back"}
+            {"start": 0, "end": 120, "label": "state", "attributes": {"value": "asleep"}},
+            {"start": 120, "end": 150, "label": "state", "attributes": {"value": "stirring"}},
+            {"start": 140, "end": 160, "label": "crying", "attributes": {"intensity": "low"}},
+            {"start": 0, "end": 300, "label": "position", "attributes": {"value": "back"}}
         ]
     }
     """
@@ -180,25 +289,47 @@ def import_from_simple_json(json_path: str) -> VideoAnnotation:
     for item in data.get('annotations', []):
         start = item['start']
         end = item['end']
-        ann_type = item['type']
-        value = item.get('value')
+        label = item.get('label', item.get('type'))  # Support both 'label' and legacy 'type'
+        attributes = item.get('attributes', {})
+        
+        # Legacy support: if 'value' is directly in item, treat it as an attribute
+        if 'value' in item and 'value' not in attributes:
+            attributes['value'] = item['value']
 
-        if ann_type == 'state':
-            annotation.states.append(StateAnnotation(
-                start=start, end=end, state=value
-            ))
-        elif ann_type == 'crying':
+        if label == 'state':
+            state_value = attributes.get('value')
+            if state_value and state_value in ['asleep', 'stirring', 'awake']:
+                annotation.states.append(StateAnnotation(
+                    start=start,
+                    end=end,
+                    state=state_value,
+                    confidence=attributes.get('confidence')
+                ))
+        elif label in ['crying', 'cry']:
             annotation.cries.append(CryAnnotation(
-                start=start, end=end
+                start=start,
+                end=end,
+                intensity=attributes.get('intensity')
             ))
-        elif ann_type == 'position':
-            annotation.positions.append(PositionAnnotation(
-                start=start, end=end, position=value
-            ))
-        elif ann_type == 'motion':
-            annotation.motions.append(MotionAnnotation(
-                start=start, end=end, has_motion=value
-            ))
+        elif label == 'position':
+            position_value = attributes.get('value')
+            if position_value:
+                annotation.positions.append(PositionAnnotation(
+                    start=start,
+                    end=end,
+                    position=position_value,
+                    is_unsafe=attributes.get('unsafe', False),
+                    notes=attributes.get('notes')
+                ))
+        elif label == 'motion':
+            has_motion = attributes.get('value', attributes.get('has_motion'))
+            if has_motion is not None:
+                annotation.motions.append(MotionAnnotation(
+                    start=start,
+                    end=end,
+                    has_motion=has_motion,
+                    motion_level=attributes.get('level')
+                ))
 
     return annotation
 
@@ -211,6 +342,11 @@ def create_annotation_template(video_path: str, duration: float, output_path: st
         video_path: Path to video file
         duration: Video duration in seconds
         output_path: Where to save the template
+    
+    Note: 
+        For CVAT/Label Studio: Use 'state' as the label with attributes:
+        - value: "asleep" | "stirring" | "awake"
+        - confidence: 0.0-1.0 (optional)
     """
     template = {
         "video": video_path,
@@ -219,34 +355,47 @@ def create_annotation_template(video_path: str, duration: float, output_path: st
             {
                 "start": 0,
                 "end": 60,
-                "type": "state",
-                "value": "asleep",
+                "label": "state",
+                "attributes": {
+                    "value": "asleep",
+                    "confidence": 1.0
+                },
                 "notes": "Baby sleeping peacefully"
             },
             {
                 "start": 60,
                 "end": 90,
-                "type": "state",
-                "value": "stirring",
+                "label": "state",
+                "attributes": {
+                    "value": "stirring",
+                    "confidence": 0.9
+                },
                 "notes": "Baby starting to move"
             },
             {
                 "start": 85,
                 "end": 95,
-                "type": "crying",
-                "intensity": "low"
+                "label": "crying",
+                "attributes": {
+                    "intensity": "low"
+                }
             },
             {
                 "start": 90,
                 "end": 120,
-                "type": "state",
-                "value": "awake"
+                "label": "state",
+                "attributes": {
+                    "value": "awake",
+                    "confidence": 1.0
+                }
             },
             {
                 "start": 0,
                 "end": 120,
-                "type": "position",
-                "value": "back"
+                "label": "position",
+                "attributes": {
+                    "value": "back"
+                }
             }
         ]
     }
@@ -265,14 +414,43 @@ if __name__ == "__main__":
     parser.add_argument("input", help="Input annotation file (CSV or JSON)")
     parser.add_argument("video", help="Path to video file")
     parser.add_argument("--duration", type=float, required=True, help="Video duration in seconds")
-    parser.add_argument("--format", choices=['cvat', 'labelstudio', 'simple'],
-                       required=True, help="Input format")
+    parser.add_argument("--format", choices=['datumaro', 'cvat_csv', 'labelstudio', 'simple'],
+                       help="Input format (auto-detects from file extension if not specified)")
     parser.add_argument("--output", help="Output JSON path (default: same as input with .json)")
 
     args = parser.parse_args()
 
+    # Auto-detect format if not specified
+    if not args.format:
+        ext = os.path.splitext(args.input)[1].lower()
+        if ext == '.json':
+            # Try to detect which JSON format by looking at structure
+            with open(args.input, 'r') as f:
+                try:
+                    data = json.load(f)
+                    if 'categories' in data and 'items' in data:
+                        args.format = 'datumaro'
+                        print(f"Auto-detected format: datumaro (Datumaro 1.0)")
+                    elif 'video' in data and 'annotations' in data:
+                        args.format = 'simple'
+                        print(f"Auto-detected format: simple")
+                    else:
+                        args.format = 'datumaro'
+                        print(f"Auto-detected format: datumaro (default for JSON)")
+                except:
+                    args.format = 'simple'
+                    print(f"Auto-detected format: simple (fallback)")
+        elif ext == '.csv':
+            args.format = 'cvat_csv'
+            print(f"Auto-detected format: cvat_csv")
+        else:
+            print(f"Error: Could not auto-detect format from extension '{ext}'. Please specify --format")
+            exit(1)
+
     # Import based on format
-    if args.format == 'cvat':
+    if args.format == 'datumaro':
+        annotation = import_from_datumaro(args.input, args.video, args.duration)
+    elif args.format == 'cvat_csv':
         annotation = import_from_cvat_csv(args.input, args.video, args.duration)
     elif args.format == 'labelstudio':
         annotation = import_from_label_studio(args.input, args.video, args.duration)

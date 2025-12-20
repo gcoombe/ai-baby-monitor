@@ -140,7 +140,8 @@ video_storage:
   enabled: false  # Set to true to enable recording
   recording_mode: "motion"  # Options: continuous, motion, event
   include_timestamp: true  # Show timestamp on video
-  include_annotations: true  # Show motion detection, state, and position overlays
+  save_annotated: true  # Save video with motion detection and overlays
+  save_raw: false  # Save raw video without annotations
 ```
 
 **Recording Modes:**
@@ -148,13 +149,22 @@ video_storage:
 - `motion`: Only records when motion is detected (saves space)
 - `event`: Records when baby is awake or stirring
 
-**Annotations** (when `include_annotations: true`):
+**Recording Types:**
+You can save both types simultaneously to have annotated video for quick review and raw video for detailed analysis:
+- **Annotated** (`save_annotated: true`): Includes all visual overlays and annotations
+- **Raw** (`save_raw: true`): Clean video without annotations, useful for later analysis or machine learning
+
+**Annotations** (when `save_annotated: true`):
 - **Motion contours**: Green outlines around detected movement
 - **Sleep state**: Shows "AWAKE" (red) or "ASLEEP" (green)
 - **Motion level**: Displays motion intensity in pixels
 - **Position detection**: Shows detected sleeping position and confidence (if pose estimation enabled)
 - **Unsafe position alerts**: Red warning if baby is in an unsafe position
 - **Timestamp**: Current date and time overlay
+
+**File Naming:**
+- Annotated videos: `recording_YYYYMMDD_HHMMSS_annotated.mp4`
+- Raw videos: `recording_YYYYMMDD_HHMMSS_raw.mp4`
 
 These annotations are identical to what you see when testing with `test_video.py`, making it easy to review recorded footage and understand what the monitor detected.
 
