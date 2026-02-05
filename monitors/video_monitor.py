@@ -1,6 +1,6 @@
 """
 Video monitoring module for detecting motion and determining if baby is awake.
-Uses picamera2 for Raspberry Pi camera support.
+Supports both Raspberry Pi camera (Picamera2) and RTSP streams.
 """
 
 import cv2
@@ -10,13 +10,13 @@ from threading import Thread, Event
 from datetime import datetime, timedelta
 import time
 from monitors.video_recorder import VideoRecorder
+from camera_sources import create_camera_source
 
 # Import pose estimation
 try:
     from models.pose_estimator import TF_AVAILABLE
     from models.top_view_estimator import TopViewBabyPoseEstimator
     from models.side_view_estimator import SideViewBabyPoseEstimator
-    from picamera2 import Picamera2
 except ImportError:
     TF_AVAILABLE = False
     TopViewBabyPoseEstimator = None
@@ -42,7 +42,6 @@ class VideoMonitor:
         self.notifier = notification_manager
 
         # Camera settings
-        self.device = config["camera"]["device"]
         self.resolution = tuple(config["camera"]["resolution"])
         self.fps = config["camera"]["fps"]
         self.rotation = config["camera"]["rotation"]
@@ -122,16 +121,14 @@ class VideoMonitor:
             logger.warning("Video monitor already running")
             return
 
-        logger.info("Starting video monitor with picamera2...")
+        logger.info("Starting video monitor...")
 
         try:
-            self.camera = Picamera2()
+            # Create camera source based on configuration
+            self.camera = create_camera_source(self.config["camera"])
 
-            # Configure camera
-            camera_config = self.camera.create_preview_configuration(
-                main={"size": self.resolution, "format": "RGB888"}
-            )
-            self.camera.configure(camera_config)
+            # Configure and start camera
+            self.camera.configure(self.config["camera"])
             self.camera.start()
 
             # Give camera time to warm up
@@ -140,17 +137,17 @@ class VideoMonitor:
             # Try to capture a test frame
             test_frame = self.camera.capture_array()
             if test_frame is None or test_frame.size == 0:
-                logger.error("picamera2 opened but failed to capture frame")
+                logger.error("Camera opened but failed to capture frame")
                 self.camera.close()
                 return False
 
-            logger.info(f"Successfully opened camera with picamera2")
+            logger.info(f"Successfully opened camera")
             logger.info(
                 f"Camera properties: {test_frame.shape[1]}x{test_frame.shape[0]}"
             )
 
         except Exception as e:
-            logger.error(f"Failed to initialize picamera2: {e}")
+            logger.error(f"Failed to initialize camera: {e}")
             if self.camera:
                 try:
                     self.camera.close()

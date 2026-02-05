@@ -1,7 +1,14 @@
 # AI Baby Monitor Configuration
 
 camera:
-  device: 0  # Camera device index (0 for default)
+  # Camera device options:
+  #   "local" - Use Raspberry Pi camera (Picamera2)
+  #   "rtsp://..." - Use RTSP stream from IP camera/NAS (e.g., Eufy baby monitor)
+  # Examples:
+  #   device: "local"
+  #   device: "rtsp://192.168.1.100:8554/stream1"
+  #   device: "rtsp://username:password@192.168.1.100:554/live"
+  device: "local"
   resolution: [640, 480]
   fps: 15
   rotation: 0  # 0, 90, 180, or 270 degrees

@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-AI-powered baby monitoring system for Raspberry Pi 5 (Mac/Linux compatible for testing). Uses computer vision and audio processing to detect sleep/wake states, crying, and sleeping positions.
+AI-powered baby monitoring system for Raspberry Pi 5 (Mac/Linux compatible for testing). Uses computer vision and audio processing to detect sleep/wake states, crying, and sleeping positions. Supports both local Raspberry Pi camera and RTSP streams from IP cameras (e.g., Eufy baby monitors, NAS feeds).
 
 **Repository**: https://github.com/gcoombe/ai-baby-monitor
 
@@ -12,6 +12,11 @@ AI-powered baby monitoring system for Raspberry Pi 5 (Mac/Linux compatible for t
 
 ```
 ├── main.py                    # BabyMonitor orchestrator class
+├── camera_sources/
+│   ├── base_camera.py        # CameraSource abstract interface
+│   ├── picamera_source.py    # Raspberry Pi camera (Picamera2)
+│   ├── rtsp_source.py        # RTSP stream support (IP cameras, NAS)
+│   └── factory.py            # Camera source factory
 ├── database/
 │   └── db_manager.py         # SQLite: events & sleep_sessions tables
 ├── models/
@@ -60,7 +65,43 @@ frame = annotator.annotate_frame(
 )
 ```
 
-### 2. Dual Recording System
+### 2. Camera Source Abstraction
+
+**⚠️ IMPORTANT**: Camera initialization uses factory pattern for flexible source selection.
+
+The system supports multiple camera sources through a unified `CameraSource` interface:
+
+- **`PiCameraSource`**: Raspberry Pi camera via Picamera2 (local camera)
+- **`RTSPCameraSource`**: IP cameras, NAS feeds, or network streams via OpenCV
+
+**Configuration** (`config.yaml`):
+```yaml
+camera:
+  device: "local"  # For Raspberry Pi camera
+  # OR
+  device: "rtsp://192.168.1.100:554/stream1"  # For RTSP stream
+```
+
+**Factory Usage** (automatic in `VideoMonitor`):
+```python
+from camera_sources import create_camera_source
+
+# Automatically selects source based on config
+camera = create_camera_source(config["camera"])
+camera.configure(config["camera"])
+camera.start()
+
+# Unified interface for frame capture
+frame = camera.capture_array()  # Always returns RGB888 numpy array
+```
+
+**Key Points**:
+- All camera sources return RGB888 format: `(height, width, 3)` numpy array
+- RTSP sources automatically convert BGR to RGB and resize to match configured resolution
+- Factory checks if `device` starts with `rtsp://` to determine source type
+- Picamera2 is optional - system gracefully falls back to RTSP if unavailable
+
+### 3. Dual Recording System
 
 Supports simultaneous annotated + raw video recording:
 
@@ -80,7 +121,7 @@ annotated_path = paths['annotated']  # str or None
 raw_path = paths['raw']              # str or None
 ```
 
-### 3. Camera View System
+### 4. Camera View System
 
 Camera perspective affects pose estimation logic:
 
@@ -91,7 +132,7 @@ Camera perspective affects pose estimation logic:
 
 Each view has its own detection heuristics.
 
-### 4. Recording Modes
+### 5. Recording Modes
 
 Three distinct modes in `video_storage.recording_mode`:
 - **`continuous`**: Always recording in segments
@@ -238,7 +279,8 @@ Pose estimation is optional. System gracefully degrades if TensorFlow unavailabl
 4. **TF_AVAILABLE flag**: Check before using pose estimator
 5. **Confirmation times**: State changes aren't instant by design
 6. **H.264 codec**: May not be available, code falls back to mp4v
-7. **picamera2**: Raspberry Pi only, gracefully handled on other platforms
+7. **Camera sources**: Use factory pattern - set `device: "local"` for Picamera2 or `device: "rtsp://..."` for IP cameras
+8. **RTSP streams**: Resolution/FPS may not match config - RTSP source automatically resizes frames
 
 ---
 

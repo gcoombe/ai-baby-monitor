@@ -313,7 +313,7 @@ Webhook payload format:
 
 ## Camera Setup
 
-### Raspberry Pi Camera Module
+### Option 1: Raspberry Pi Camera Module
 1. Enable camera interface:
 ```bash
 sudo raspi-config
@@ -325,13 +325,36 @@ sudo raspi-config
 sudo reboot
 ```
 
-3. Test camera:
-```bash
-raspistill -o test.jpg
+3. Update `config.yaml`:
+```yaml
+camera:
+  device: "local"
 ```
 
-### USB Webcam
-Should work automatically. If you have multiple cameras, adjust `camera.device` in `config.yaml`.
+### Option 2: RTSP Stream (IP Camera / Eufy Baby Monitor)
+
+Use an existing IP camera or baby monitor (like Eufy) that streams via RTSP.
+
+**Quick Start:**
+```bash
+# Install RTSP server (receives stream from your camera)
+./install_mediamtx.sh
+
+# Or use Docker
+docker-compose -f docker-compose.rtsp.yml up -d
+
+# Test connection
+python test_rtsp.py rtsp://localhost:8554/baby
+
+# Update config.yaml
+camera:
+  device: "rtsp://localhost:8554/baby"
+```
+
+See **[RTSP_SETUP.md](RTSP_SETUP.md)** for complete setup guide.
+
+### Option 3: USB Webcam
+Should work automatically. Set `device: "local"` in `config.yaml`.
 
 ## Troubleshooting
 
