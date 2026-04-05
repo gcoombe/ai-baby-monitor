@@ -56,7 +56,7 @@ sudo apt-get install -y python3-opencv libopencv-dev
 sudo apt-get install -y portaudio19-dev python3-pyaudio
 
 # Install other dependencies
-sudo apt-get install -y python3-pip python3-dev
+sudo apt-get install -y python3-pip python3-dev python3-picamera2
 ```
 
 3. **Clone or download this project**
@@ -88,7 +88,7 @@ cd ai-baby-monitor
 
 3. **Create virtual environment**
 ```bash
-python -m venv venv
+python3 -m venv --system-site-packages venv
 
 source venv/bin/activate
 ```
